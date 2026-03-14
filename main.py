@@ -1,3 +1,4 @@
+import asyncio
 import time
 import os
 from fastapi import FastAPI, Request
@@ -35,18 +36,26 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         get_logger_no_request("uvicorn.error").error(format_exception_short(e))
         os._exit(1)
+    # Pre-warm embedder and vector store so first request doesn't block on model download
+    try:
+        from rag.config import get_vector_store
+        logger.info("Pre-warming embedder and vector store (downloading models if needed)...")
+        await asyncio.to_thread(get_vector_store)  # also loads embedder for dimension
+        logger.info("Embedder and vector store ready.")
+    except Exception as e:
+        logger.warning("Pre-warm failed (first request will load models): %s", format_exception_short(e))
     yield
     await close_db()
 
 
 app = FastAPI(
-    title="FastAPI Run Yeah backend",
-    description="FastAPI Run Yeah backend",
+    title="FastAPI RAG backend",
+    description="FastAPI RAG backend",
     version="0.1.0",
     contact={
-        "name": "Run Yeah",
-        "url": "https://runyeah.com",
-        "email": "info@runyeah.com",
+        "name": "RAG",
+        "url": "https://rag.com",
+        "email": "info@rag.com",
     },
     license={"name": "MIT License"},
     lifespan=lifespan,

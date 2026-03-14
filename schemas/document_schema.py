@@ -31,6 +31,10 @@ class QueryRequest(BaseModel):
     title: Optional[str] = None
     source: Optional[str] = None
     k: int = 5
+    use_hybrid: bool = True
+    use_reranking: bool = True
+    use_query_expansion: bool = False
+    n_expansions: int = 3
 
 
 class SourceChunk(BaseModel):

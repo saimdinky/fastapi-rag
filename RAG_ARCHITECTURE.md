@@ -15,10 +15,13 @@ A provider-agnostic Retrieval-Augmented Generation system built as a reusable Fa
 7. [Vector Store](#vector-store)
 8. [Document Ingestion](#document-ingestion)
 9. [Retrieval & RAG Query](#retrieval--rag-query)
-10. [API Endpoints](#api-endpoints)
-11. [Configuration Reference](#configuration-reference)
-12. [Switching Providers](#switching-providers)
-13. [Design Decisions & Rationale](#design-decisions--rationale)
+10. [Hybrid Search](#hybrid-search)
+11. [Reranking](#reranking)
+12. [Query Expansion](#query-expansion)
+13. [API Endpoints](#api-endpoints)
+14. [Configuration Reference](#configuration-reference)
+15. [Switching Providers](#switching-providers)
+16. [Design Decisions & Rationale](#design-decisions--rationale)
 
 ---
 
@@ -58,17 +61,23 @@ rag/
 │   └── openai.py          # OpenAI embedding API
 ├── llm/
 │   ├── base.py            # BaseLLM ABC
+│   ├── huggingface.py     # Local HF LLMs (e.g. GLM-4 chat)
 │   ├── gemini.py          # Google Gemini chat
 │   ├── openai.py          # OpenAI chat
 │   └── anthropic.py       # Anthropic Claude
 ├── vectorstore/
 │   ├── base.py            # BaseVectorStore ABC
-│   └── qdrant.py          # Qdrant (Docker or Cloud)
+│   └── qdrant.py          # Qdrant (Docker or Cloud, hybrid dense+sparse)
 ├── indexing/
 │   ├── loader.py          # File extraction: PDF, DOCX, TXT, UploadFile
-│   └── splitter.py        # RecursiveCharacterTextSplitter wrapper
+│   ├── splitter.py        # RecursiveCharacterTextSplitter wrapper
+│   └── sparse.py          # BM25-style sparse encoder for hybrid search
+├── reranker/
+│   ├── base.py            # BaseReranker ABC
+│   └── cross_encoder.py   # Cross-encoder reranker (ms-marco-MiniLM-L-6-v2)
 └── retriever/
-    └── retriever.py       # Semantic search + LLM-powered RAG answers
+    ├── retriever.py       # Retrieval + hybrid search + reranking + RAG answers
+    └── query_expansion.py # LLM-based query expansion
 ```
 
 ---
@@ -161,6 +170,7 @@ No other code changes needed.
 
 | Provider | Env Value | Default Model | Notes |
 |---|---|---|---|
+| HuggingFace | `huggingface` | `THUDM/glm-4-9b-chat` | Local HF model (GLM-4 chat); can be switched to GLM-5 or smaller variants |
 | Gemini | `gemini` | `gemini-2.0-flash` | Requires `GEMINI_API_KEY` |
 | OpenAI | `openai` | `gpt-4o-mini` | Requires `OPENAI_API_KEY` |
 | Anthropic | `anthropic` | `claude-sonnet-4-20250514` | Requires `ANTHROPIC_API_KEY` |
@@ -173,13 +183,15 @@ No other code changes needed.
 
 | Method | Purpose |
 |---|---|
-| `add(vectors, documents, metadatas) -> list[str]` | Store vectors with text + metadata |
-| `search(query_vector, k, filters) -> list[dict]` | Cosine similarity search with metadata filters |
+| `add(vectors, documents, metadatas, sparse_vectors?) -> list[str]` | Store dense + optional sparse vectors with text + metadata |
+| `search(query_vector, k, filters) -> list[dict]` | Dense-only cosine similarity search with metadata filters |
+| `hybrid_search(query_vector, sparse_vector, k, prefetch_limit, filters) -> list[dict]` | Hybrid dense + sparse search with Reciprocal Rank Fusion |
 | `delete_by_document_id(document_id) -> int` | Delete all points for a document |
 
 ### Qdrant Implementation
 
 - **Auto-creates collection** on first use with correct vector dimension
+- **Hybrid named vectors**: each point stores a dense embedding and a BM25-style sparse vector under different names
 - **Metadata stored per point**: `document_id`, `category`, `title`, `source`, `text`
 - **Deletion**: uses Qdrant filter on `document_id` field (no junction table)
 - **Deployment**: Docker container locally, Qdrant Cloud in production (config-driven)
@@ -227,23 +239,68 @@ Uses LangChain's `RecursiveCharacterTextSplitter` with:
 
 ## Retrieval & RAG Query
 
-### `retrieve()` -- Semantic Search Only
+### `retrieve()` -- Hybrid or Dense Semantic Search
 
 1. Embeds the query using `get_embedder().embed_query()`
 2. Builds Qdrant metadata filters from optional `category`, `title`, `source`
-3. Searches Qdrant for top-k most similar vectors
-4. Returns raw chunks with text, metadata, and similarity scores
+3. Optionally builds a sparse BM25-style vector with `build_sparse_vector()`
+4. Runs either:
+   - `vector_store.hybrid_search()` (dense + sparse with RRF), or
+   - `vector_store.search()` (dense-only)
+5. Returns raw chunks with text, metadata, and scores
 
-This is **filtered semantic search**: the metadata filter is applied *before* the vector similarity computation, so only matching documents are considered.
+Hybrid search combines **exact keyword matches** (BM25 sparse) with **semantic similarity** (dense), fixing dense models' blind spot on rare terms (IDs, error codes, SKUs).
 
-### `query_with_llm()` -- Full RAG Pipeline
+### `query_with_llm()` -- Full RAG Pipeline (Expansion → Hybrid → Rerank → LLM)
 
-1. Calls `retrieve()` to get context chunks
-2. Formats chunks into a numbered context block
-3. Sends context + question to `get_llm().generate()` with a RAG system prompt
-4. Returns the LLM answer plus source chunks
+1. Optionally calls `expand_query()` to generate alternative phrasings via the configured LLM
+2. For each query (original + expansions), calls `retrieve()` (usually in hybrid mode)
+3. Deduplicates chunks across all queries
+4. Optionally calls the cross-encoder `reranker` to rescore chunks for this specific query
+5. Formats the final top-k chunks into a numbered context block
+6. Sends context + question to `get_llm().generate()` with a RAG system prompt
+7. Returns the LLM answer plus source chunks (including rerank scores when available)
 
-The system prompt instructs the LLM to answer only from the provided context, avoiding hallucination.
+Query expansion improves **recall** for short/ambiguous queries by covering vocabulary mismatch between user wording and docs. Reranking improves **precision** by asking a cross-encoder, “does this chunk actually answer this query?” instead of relying only on approximate cosine similarity.
+
+---
+
+## Hybrid Search
+
+Hybrid search is implemented with Qdrant’s **Query API** and **Reciprocal Rank Fusion (RRF)**:
+
+- At **index time** each chunk stores:
+  - a dense embedding from the configured embedder
+  - a hashed BM25-style sparse vector built from its tokens
+- At **query time**:
+  - the query is embedded once (dense) and tokenized once (sparse)
+  - Qdrant runs two prefetches: dense kNN and sparse BM25 search
+  - results are fused with RRF, so chunks that rank highly in both lists get a strong combined score
+
+This covers complementary failure modes: dense handles paraphrases/synonyms; sparse nails exact IDs, names, error codes, and rare tokens.
+
+---
+
+## Reranking
+
+Reranking is a **second stage** that runs after initial retrieval:
+
+- Stage 1 (retrieval): Qdrant returns a wider set of candidates (e.g. top 50)
+- Stage 2 (reranking): a cross-encoder model (`cross-encoder/ms-marco-MiniLM-L-6-v2`) scores each (query, chunk) pair jointly
+
+The cross-encoder reads the query and chunk together, so it can down-rank passages that are topically related but do not actually answer the question, and promote chunks that are the best direct answers even if their dense similarity rank was lower.
+
+---
+
+## Query Expansion
+
+Query expansion uses the configured LLM to generate several alternative phrasings of the user’s question:
+
+- The model is prompted to output N standalone search queries with different vocabulary or style
+- All queries (original + expansions) are sent through the retrieval pipeline (usually hybrid)
+- Results are **unioned and deduplicated** before an optional reranking step
+
+This improves recall for vague, conversational, or very short queries by sampling more of the embedding space around the user’s intent and better matching how documentation phrases concepts.
 
 ---
 
@@ -276,8 +333,14 @@ All configuration is via environment variables. Copy `.env.example` as `.env` an
 
 | Variable | Default | Description |
 |---|---|---|
-| `LLM_PROVIDER` | `gemini` | `gemini`, `openai`, or `anthropic` |
-| `LLM_MODEL` | (per provider) | Model name override |
+| `LLM_PROVIDER` | `huggingface` | `huggingface`, `gemini`, `openai`, or `anthropic` |
+| `LLM_MODEL` | (per provider) | Model name override (e.g. `THUDM/glm-4-9b-chat`) |
+
+### Reranker
+
+| Variable | Default | Description |
+|---|---|---|
+| `RERANKER_MODEL` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Cross-encoder model used for reranking |
 
 ### Vector Store
 

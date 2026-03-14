@@ -45,8 +45,11 @@ dependencies = [
     "typing-extensions==4.12.2",
     "uvicorn==0.30.6",
     # RAG dependencies
-    "qdrant-client>=1.9.0",
+    "qdrant-client>=1.10.0",
     "sentence-transformers>=3.0.0",
+    "transformers>=4.40.0",
+    "accelerate>=0.30.0",
+    "torch>=2.0.0",
     "PyPDF2>=3.0.0",
     "python-docx>=1.0.0",
     "openai>=1.0.0",
@@ -54,4 +57,4 @@ dependencies = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["lib", "rag", "rag.*", "models", "routers", "schemas", "services", "middleware"]
+include = ["lib", "rag", "rag.*", "rag.reranker", "models", "routers", "schemas", "services", "middleware"]

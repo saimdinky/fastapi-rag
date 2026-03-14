@@ -1,21 +1,22 @@
-# Base setup for fastapi
+# FastAPI Base + RAG
 
-This is a base project for fast api it includes following features
+A FastAPI base backend with authentication, authorization, and a **provider-agnostic RAG (Retrieval-Augmented Generation)** system. Use it as a template for apps that need document ingestion, vector search, and LLM-powered Q&A with configurable embedding and chat models.
+
+**In short:** ingest documents (JSON text or file uploads: PDF, DOCX, TXT), chunk and embed them, store vectors in Qdrant, and query via semantic search or full RAG (retrieve context + LLM answer). Embedding and LLM providers (HuggingFace, Gemini, OpenAI, Anthropic) and the vector store (Qdrant) are swappable via environment variables.
 
 ## Features
 
-- Authentication with JWT
-- Authorization
-- User / Role / Permission crud
-- Custom logger
-- Docker file
-- RAG with PgVector (PostgreSQL + pgvector extension)
+- **Auth:** JWT authentication and role/permission-based authorization
+- **Users / Roles / Permissions:** CRUD and custom logger
+- **RAG:** Document ingestion (JSON or file upload), chunking, configurable embeddings (HuggingFace bge-m3, Gemini, OpenAI), **hybrid search (dense + BM25 sparse via Qdrant)**, **cross-encoder reranking**, **LLM-based query expansion**, vector store (Qdrant), and LLM generation (HuggingFace local models, Gemini, OpenAI, Anthropic)
+- **Database:** MySQL for app data (users, documents metadata)
+- **Docker:** Dockerfile and docker-compose (Postgres + Qdrant + backend, or run app locally with Qdrant in Docker)
 
 ## Local setup with Docker Compose (recommended)
 
 **Prerequisites:** Docker and Docker Compose.
 
-Docker Compose runs **Postgres (with pgvector)** and the **backend** in containers. The backend waits for Postgres to be healthy before starting.
+Docker Compose can run **MySQL**, **Qdrant** (vector DB for RAG), and the **backend**. The backend waits for dependencies to be healthy before starting. For RAG you need Qdrant; for app data the backend is configured for **MySQL** by default (see `.env` and `configs.py`). Use MySQL locally or via this compose file if you use the MySQL DDL (`ddl_mysql.sql`).
 
 1. **Clone and go to the project directory**
 
@@ -33,13 +34,13 @@ Docker Compose runs **Postgres (with pgvector)** and the **backend** in containe
    Compose sets `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME` for the backend automatically. Add others as needed (e.g. `JWT_SECRET_KEY`, `JWT_REFRESH_SECRET_KEY`, `CORS_ORIGINS`). See **Environment Variables** below.  
    If `.env` is missing, create an empty file or one with only `GEMINI_API_KEY=...` so `docker compose` does not fail.
 
-3. **Start Postgres and the backend**
+3. **Start services (MySQL, Qdrant, backend)**
 
    ```bash
    docker compose up -d
    ```
 
-   This builds the backend image, starts Postgres, then starts the backend. API is at **http://localhost:8000** (docs at http://localhost:8000/docs).
+   This builds the backend image and starts the composed services. API is at **http://localhost:8000** (docs at http://localhost:8000/docs). Ensure `.env` matches the app’s database (MySQL or Postgres per your compose).
 
 4. **View logs**
 
@@ -53,23 +54,22 @@ Docker Compose runs **Postgres (with pgvector)** and the **backend** in containe
    docker compose down
    ```
 
-   Data is kept in a Docker volume (`run-yeah-pgdata`). Use `docker compose down -v` to remove the volume and start with a fresh DB.
+Data is kept in Docker volumes (`rag-mysql-data` for MySQL, `run-yeah-qdrant` for Qdrant). Use `docker compose down -v` to remove the volumes and start with a fresh DB.
 
-### Run only Postgres in Docker (app on your machine)
+### Run only Qdrant in Docker (app on your machine)
 
-If you prefer to run the app locally with `python main.py` and use Docker only for Postgres:
+If you prefer to run the app locally with `python main.py` and use Docker only for the vector DB:
 
-1. Start only Postgres: `docker compose up -d postgres`
-2. In `.env` set `DB_HOST=localhost`, `DB_PORT=5432`, `DB_USER=postgres`, `DB_PASS=postgres`, `DB_NAME=runyeah`, plus `GEMINI_API_KEY` and any other vars.
-3. In the project: `python3 -m venv venv && source venv/bin/activate && pip install -e . && python main.py`
+1. Start only Qdrant: `docker compose up -d qdrant`
+2. In `.env` set `QDRANT_URL=http://localhost:6333`, plus MySQL vars (`DB_HOST`, `DB_PORT=3306`, `DB_USER`, `DB_PASS`, `DB_NAME=rag`) and any API keys for your chosen RAG providers.
+3. Create the MySQL database (named `rag`) and run `ddl_mysql.sql`, then: `python3 -m venv venv && source venv/bin/activate && pip install -e . && python main.py`
 
 ## Run Locally (without Docker Compose)
 
-If you prefer to install PostgreSQL (with pgvector) yourself or run only the app in Docker:
-
 - **Python:** 3.12+
-- **PostgreSQL:** 16 recommended; install the [pgvector](https://github.com/pgvector/pgvector) extension.
-- Create a database (e.g. `runyeah`) and set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME` in `.env`.
+- **MySQL:** Create a database (e.g. `rag`), run `ddl_mysql.sql`, and set `DB_HOST`, `DB_PORT=3306`, `DB_USER`, `DB_PASS`, `DB_NAME` in `.env`.
+- **Qdrant (for RAG):** Run Qdrant locally or in Docker; set `QDRANT_URL=http://localhost:6333` in `.env`.
+- RAG providers (embedding/LLM) are configured via `EMBEDDING_PROVIDER`, `LLM_PROVIDER`, and optional API keys. See `.env.example` and `RAG_ARCHITECTURE.md`.
 
 Then:
 
@@ -86,7 +86,8 @@ Start the server (alternative)
 ```bash
 uvicorn main:app --reload --port 8000
 ```
-## Test APIs 
+
+## Test APIs
 
 ```bash
 https://www.postman.com/test66-1494/workspace/habib-qureshi-public-workspace/collection/3348548-a131b711-dde9-40b4-8220-161fccbb671d
@@ -128,19 +129,18 @@ Run container in background with env
 
 ## Environment Variables
 
-All environment variables are defined in `configs.py` with default values. For local Docker Compose setup, at minimum set:
+All environment variables are defined in `configs.py` with defaults. Copy `.env.example` to `.env` and set at least:
 
-| Variable | Description | Local Compose default |
-|----------|-------------|------------------------|
-| `DB_HOST` | Database host | `localhost` |
-| `DB_PORT` | Database port | `5432` |
-| `DB_USER` | Database user | `postgres` |
-| `DB_PASS` | Database password | `postgres` (match `docker-compose.yml`) |
-| `DB_NAME` | Database name | `runyeah` |
-| `GEMINI_API_KEY` | Gemini API key (RAG/embeddings) | (required for RAG features) |
+| Variable             | Description                           | Default                 |
+| -------------------- | ------------------------------------- | ----------------------- |
+| `DB_HOST`            | MySQL host                            | `localhost`             |
+| `DB_PORT`            | MySQL port                            | `3306`                  |
+| `DB_USER`            | Database user                         | `root`                  |
+| `DB_PASS`            | Database password                     | (empty)                 |
+| `DB_NAME`            | Database name                         | `rag`                   |
+| `QDRANT_URL`         | Qdrant URL (RAG vector store)         | `http://localhost:6333` |
+| `EMBEDDING_PROVIDER` | `huggingface` \| `gemini` \| `openai` | `huggingface`           |
+| `LLM_PROVIDER`       | `huggingface` \| `gemini` \| `openai` \| `anthropic` | `huggingface` |
+| `RERANKER_MODEL`     | Cross-encoder reranker model          | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 
-Others used by the app (see `configs.py`): `OPEN_END_POINTS`, `JWT_SECRET_KEY`, `JWT_REFRESH_SECRET_KEY`, `JWT_ALGORITHM`, `CORS_ORIGINS`, `ECHO_DB_LOGS`, `CHROMA_*`, `EMBEDDING_DIMENSION`, etc.
-
-## Authors
-
-- [@habibqureshi](https://github.com/habibqureshi)
+Set API keys only for the providers you use: `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`. For full RAG and auth options see `configs.py` and `RAG_ARCHITECTURE.md`.

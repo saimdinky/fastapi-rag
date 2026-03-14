@@ -57,10 +57,10 @@ ECHO_DB_LOGS = os.getenv("ECHO_DB_LOGS", "false")
 
 # Embedding: huggingface (default, local) | gemini | openai
 EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "huggingface")
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "")
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 
-# LLM: gemini (default) | openai | anthropic
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")
+# LLM: huggingface (default, local) | gemini | openai | anthropic
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "huggingface")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
 
 # Vector store: qdrant (default)
@@ -68,6 +68,9 @@ VECTOR_STORE_PROVIDER = os.getenv("VECTOR_STORE_PROVIDER", "qdrant")
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY", "")
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "rag_documents")
+
+# Reranker
+RERANKER_MODEL = os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
 
 # API keys for optional providers
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")

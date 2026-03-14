@@ -7,6 +7,7 @@ from models.document_model import Document
 from rag.config import get_embedder, get_vector_store
 from rag.embeddings.base import BaseEmbedder
 from rag.indexing.loader import load_upload_file, load_text_content
+from rag.indexing.sparse import build_sparse_vector
 from rag.indexing.splitter import split_documents
 from rag.vectorstore.base import BaseVectorStore
 
@@ -127,9 +128,12 @@ def _index_document(
     chunk_texts = [c.page_content for c in chunks]
     vectors = _embedder.embed_documents(chunk_texts)
 
+    sparse_vectors = [build_sparse_vector(text) for text in chunk_texts]
+    logger.info("_index_document doc_id=%s computed %d sparse vectors", doc_record.id, len(sparse_vectors))
+
     metadatas = [c.metadata for c in chunks]
     _store = store or get_vector_store()
-    _store.add(vectors=vectors, documents=chunk_texts, metadatas=metadatas)
+    _store.add(vectors=vectors, documents=chunk_texts, metadatas=metadatas, sparse_vectors=sparse_vectors)
 
     doc_record.chunk_count = len(chunks)
     doc_record.status = "completed"

@@ -1,8 +1,6 @@
--- MySQL DDL for current models (runyeah schema)
+-- MySQL DDL for current models (rag schema)
 --
--- 1. Create DB: CREATE DATABASE runyeah CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
--- 2. Set DB_USER/DB_PASS/DB_HOST/DB_PORT in .env (default port 3306).
--- 3. Run this script: mysql -u root -p runyeah < ddl_mysql.sql
+
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
@@ -107,5 +105,24 @@ CREATE TABLE `documents` (
   KEY `ix_documents_title` (`title`),
   KEY `ix_documents_category` (`category`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------------
+-- Seed: permissions, roles, users, user_roles, role_permission
+-- (Default admin password: set when first created; change in app or re-run with your hash.)
+-- ---------------------------------------------------------------------------
+INSERT INTO `permissions` (`id`, `name`, `url`) VALUES
+(1, 'root', '*');
+
+INSERT INTO `roles` (`id`, `name`, `enable`, `deleted`) VALUES
+(1, 'admin', 1, 0);
+
+INSERT INTO `users` (`id`, `name`, `email`, `password`, `enable`, `deleted`) VALUES
+(1, 'admin', 'admin@example.com', '$2b$12$uN2savGBRp2fF14WoLSiuemkIVWCLiB2TJI7LuF9djwDl//wrXije', 1, 0);
+
+INSERT INTO `user_roles` (`id`, `user_id`, `role_id`) VALUES
+(1, 1, 1);
+
+INSERT INTO `role_permission` (`id`, `role_id`, `permission_id`) VALUES
+(1, 1, 1);
 
 SET FOREIGN_KEY_CHECKS = 1;

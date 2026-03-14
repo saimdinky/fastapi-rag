@@ -4,10 +4,11 @@ from typing import Optional
 
 from custom_logger import get_logger_no_request
 from database import get_sync_db
-from rag.config import get_embedder_dep, get_llm_dep, get_vector_store_dep
+from rag.config import get_embedder_dep, get_llm_dep, get_vector_store_dep, get_reranker_dep
 from rag.embeddings.base import BaseEmbedder
 from rag.llm.base import BaseLLM
-from rag.retriever.retriever import retrieve, query_with_llm
+from rag.reranker.base import BaseReranker
+from rag.retriever.retriever import retrieve, query_with_llm, rerank_results
 from rag.vectorstore.base import BaseVectorStore
 from schemas.document_schema import (
     DocumentCreate,
@@ -75,8 +76,9 @@ def rag_query(
     embedder: BaseEmbedder = Depends(get_embedder_dep),
     store: BaseVectorStore = Depends(get_vector_store_dep),
     llm: BaseLLM = Depends(get_llm_dep),
+    reranker: BaseReranker = Depends(get_reranker_dep),
 ):
-    """Full RAG query: retrieve context from vector DB and generate an LLM answer."""
+    """Full RAG query: [expand →] hybrid retrieve [→ rerank] → LLM answer."""
     return query_with_llm(
         query=payload.query,
         k=payload.k,
@@ -86,6 +88,11 @@ def rag_query(
         embedder=embedder,
         store=store,
         llm=llm,
+        reranker=reranker,
+        use_hybrid=payload.use_hybrid,
+        use_reranking=payload.use_reranking,
+        use_query_expansion=payload.use_query_expansion,
+        n_expansions=payload.n_expansions,
     )
 
 
@@ -96,19 +103,26 @@ def search_documents(
     title: Optional[str] = None,
     source: Optional[str] = None,
     k: int = 5,
+    use_hybrid: bool = True,
+    use_reranking: bool = False,
     embedder: BaseEmbedder = Depends(get_embedder_dep),
     store: BaseVectorStore = Depends(get_vector_store_dep),
+    reranker: BaseReranker = Depends(get_reranker_dep),
 ):
-    """Raw semantic search without LLM generation. Returns matching chunks."""
+    """Hybrid or dense-only search without LLM generation. Returns matching chunks. Optional rerank."""
+    fetch_k = 50 if use_reranking else k
     chunks = retrieve(
         query=query,
-        k=k,
+        k=fetch_k,
         category=category,
         title=title,
         source=source,
         embedder=embedder,
         store=store,
+        use_hybrid=use_hybrid,
     )
+    if use_reranking and chunks:
+        chunks = rerank_results(query, chunks, top_k=k, reranker=reranker)
     return {"chunks": chunks}
 
 
