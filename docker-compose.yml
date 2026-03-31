@@ -45,7 +45,7 @@ services:
       DB_HOST: mysql
       DB_PORT: "3306"
       DB_USER: root
-      DB_PASS: root
+      DB_PASS: Password_2547422
       DB_NAME: rag
       QDRANT_URL: http://qdrant:6333
     env_file:
