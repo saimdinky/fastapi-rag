@@ -1,10 +1,3 @@
-"""
-Document loader -- extracts text from uploaded files and raw content.
-
-Supported formats: PDF, DOCX, TXT, Markdown, CSV.
-Returns LangChain Document objects ready for splitting.
-"""
-
 import io
 from pathlib import Path
 
@@ -48,7 +41,6 @@ _EXTRACTORS = {
 
 
 async def load_upload_file(file: UploadFile) -> Document:
-    """Read an uploaded file, extract text, and return a LangChain Document."""
     filename = file.filename or "unknown"
     ext = Path(filename).suffix.lower()
     try:
@@ -76,5 +68,4 @@ async def load_upload_file(file: UploadFile) -> Document:
 
 
 def load_text_content(text: str, source: str = "api") -> Document:
-    """Wrap raw text content into a LangChain Document."""
     return Document(page_content=text, metadata={"source": source})

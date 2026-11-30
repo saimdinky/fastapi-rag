@@ -1,4 +1,5 @@
 
+import json
 from logging import Logger
 from fastapi import Request
 from sqlalchemy.orm import Session
@@ -15,7 +16,7 @@ from passlib.context import CryptContext
 from services.user_service import create_new_user, getUserWithRoleAndPermissions
 from configs import JWT_ALGORITHM, JWT_SECRET_KEY, JWT_REFRESH_SECRET_KEY
 ACCESS_TOKEN_EXPIRE_SECONDS = 60 * 60 * 1  # 1 hour
-REFRESH_TOKEN_EXPIRE_SECONDS = 60  # 7 days
+REFRESH_TOKEN_EXPIRE_SECONDS = 60
 
 
 password_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -23,7 +24,7 @@ logger = get_logger()
 
 
 def verify_password(password: str, hashed_pass: str) -> bool:
-    # match get_hashed_password: truncate to 72 bytes for bcrypt
+    # same 72-byte cut as get_hashed_password, otherwise long passwords never match
     if not isinstance(password, str):
         password = str(password)
     pwd_bytes = password.encode("utf-8")[:72]
@@ -34,7 +35,7 @@ def verify_password(password: str, hashed_pass: str) -> bool:
 def create_jwt_token(payload: dict, expires_delta: int, SECRET_KEY) -> dict:
 
     exp_time = datetime.utcnow() + timedelta(seconds=expires_delta)
-    to_encode = {"exp": exp_time, "sub": str(payload)}
+    to_encode = {"exp": exp_time, "sub": json.dumps(payload)}
     encoded_jwt = jwt.encode(to_encode,  SECRET_KEY, JWT_ALGORITHM)
     return dict(token=encoded_jwt, expire=expires_delta)
 
@@ -90,7 +91,7 @@ def validateTokenAndReturnCurrentUser(token, db: Session):
                                  algorithms=[JWT_ALGORITHM])
 
         user_payload = payload.get('sub')
-        data_tuple = eval(user_payload)
+        data_tuple = json.loads(user_payload)
         filter = [User.id == data_tuple[2]]
         current_user = getUserWithRoleAndPermissions(filter, db)
         return current_user
@@ -107,13 +108,12 @@ def validate_token(request: Request, db: Session):
         current_user.ip = request.client.host
         request.state.current_user = current_user
     else:
-        # Raise an exception if the token does not start with "Bearer "
         raise HTTPException(
             status_code=400, detail=f"Invalid token")
 
 
 def get_hashed_password(password: str) -> str:
-    # bcrypt has a 72-byte limit; truncate and ensure we pass a string
+    # bcrypt only looks at the first 72 bytes and errors on anything longer
     if not isinstance(password, str):
         password = str(password)
     pwd_bytes = password.encode("utf-8")[:72]
@@ -132,6 +132,6 @@ def isAuthenticated(request, currentUser):
         for role in currentUser.roles
         for permission in role.permissions
     }
-    # it will check METHOD:API_PATH or * for super admin permission
+    # permissions are stored as "METHOD:/path", and "*" means super admin
     return permissions_dict.get(
         request.method+":"+request.url.path, None) or permissions_dict.get("*", None)

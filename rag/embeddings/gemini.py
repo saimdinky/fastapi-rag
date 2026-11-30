@@ -14,8 +14,6 @@ KNOWN_DIMENSIONS = {
 
 
 class GeminiEmbedder(BaseEmbedder):
-    """Embedding via Google Gemini API. Requires GEMINI_API_KEY."""
-
     def __init__(self, model_name: str = "gemini-embedding-exp-03-07"):
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:

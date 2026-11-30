@@ -1,10 +1,3 @@
-"""
-Text chunking using LangChain RecursiveCharacterTextSplitter.
-
-Sensible defaults for RAG: 800-char chunks with 200-char overlap,
-split hierarchy of paragraph -> line -> sentence -> word -> char.
-"""
-
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
@@ -19,7 +12,6 @@ def split_documents(
     chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
     separators: list[str] | None = None,
 ) -> list[Document]:
-    """Split LangChain Documents into chunks suitable for embedding."""
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,

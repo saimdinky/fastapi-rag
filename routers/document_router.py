@@ -36,7 +36,7 @@ def create_document(
     embedder: BaseEmbedder = Depends(get_embedder_dep),
     store: BaseVectorStore = Depends(get_vector_store_dep),
 ):
-    """Ingest a document from JSON text content."""
+    """Add a document by sending its text directly."""
     return ingest_document(
         text=payload.content,
         title=payload.title,
@@ -58,7 +58,7 @@ async def upload_document(
     embedder: BaseEmbedder = Depends(get_embedder_dep),
     store: BaseVectorStore = Depends(get_vector_store_dep),
 ):
-    """Ingest a document from an uploaded file (PDF, DOCX, TXT, etc.)."""
+    """Upload a PDF, Word, TXT, Markdown or CSV file and index it."""
     return await ingest_file(
         file=file,
         title=title,
@@ -78,7 +78,7 @@ def rag_query(
     llm: BaseLLM = Depends(get_llm_dep),
     reranker: BaseReranker = Depends(get_reranker_dep),
 ):
-    """Full RAG query: [expand →] hybrid retrieve [→ rerank] → LLM answer."""
+    """Ask a question and get an answer from your documents, along with the chunks it used."""
     return query_with_llm(
         query=payload.query,
         k=payload.k,
@@ -109,7 +109,7 @@ def search_documents(
     store: BaseVectorStore = Depends(get_vector_store_dep),
     reranker: BaseReranker = Depends(get_reranker_dep),
 ):
-    """Hybrid or dense-only search without LLM generation. Returns matching chunks. Optional rerank."""
+    """Search the documents without calling the LLM. Returns the matching chunks."""
     fetch_k = 50 if use_reranking else k
     chunks = retrieve(
         query=query,

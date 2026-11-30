@@ -1,7 +1,5 @@
-"""
-Minimal error display (NestJS-style): error type, message, file and line only.
-Use globally via setup_minimal_errors() and register_unhandled_exception_handler(app).
-"""
+# Full Python tracebacks were too noisy in the terminal, so errors get logged
+# as a single line instead: "ErrorType: message at file.py:42".
 import logging
 import os
 import sys
@@ -9,7 +7,6 @@ from pathlib import Path
 
 
 def _should_use_color() -> bool:
-    """Use color if stderr is a TTY, FORCE_COLOR is set, or TERM suggests a color terminal (e.g. Cursor/IDE)."""
     if os.environ.get("FORCE_COLOR", "").strip().lower() in ("1", "true", "yes"):
         return True
     if getattr(sys.stderr, "isatty", lambda: False)():
@@ -19,7 +16,6 @@ def _should_use_color() -> bool:
 
 
 def _short_location(tb):
-    """Return 'path:line' for the top frame of the traceback."""
     if tb is None:
         return "?:?"
     frame = tb.tb_frame
@@ -32,12 +28,11 @@ def _short_location(tb):
 
 
 def format_exception_short(exc: BaseException) -> str:
-    """Format exception as one line: Type: message at path:line."""
     tb = getattr(exc, "__traceback__", None)
     location = _short_location(tb) if tb else "?:?"
     err_type = type(exc).__name__
     msg = str(exc).strip() or "(no message)"
-    # Unwrap common wrapper messages
+    # SQLAlchemy errors span several lines, the first one is all we need
     if msg.startswith("(pymysql.err.") or msg.startswith("(psycopg2.") or "Background on this error" in msg:
         msg = msg.split("\n")[0].strip()
     return f"{err_type}: {msg} at {location}"
@@ -50,7 +45,6 @@ def _root_message(exc: BaseException) -> str:
     return str(err).strip()
 
 
-# ANSI colors (only used when output is a TTY)
 _RESET = "\033[0m"
 _GREEN = "\033[32m"
 _YELLOW = "\033[33m"
@@ -71,9 +65,8 @@ def _color_for_level(levelno: int) -> str:
 
 
 class ColoredFormatter(logging.Formatter):
-    """Adds level-based color (INFO=green, WARNING=yellow, ERROR=red) to any log format; keeps format unchanged.
-    Injects default values for currentUser, ip, requestId when missing (so third-party loggers do not raise KeyError)."""
-
+    # Library loggers don't pass these fields, and the format string would
+    # raise KeyError without them, so fill them in with "-".
     _EXTRA_DEFAULTS = ("currentUser", "ip", "requestId")
 
     def format(self, record: logging.LogRecord) -> str:
@@ -87,8 +80,6 @@ class ColoredFormatter(logging.Formatter):
 
 
 class MinimalTracebackFormatter(logging.Formatter):
-    """Formatter that replaces full tracebacks with a single line (type, message, file:line)."""
-
     def format(self, record: logging.LogRecord) -> str:
         out = super().format(record)
         if _should_use_color():
@@ -107,35 +98,27 @@ class MinimalTracebackFormatter(logging.Formatter):
         return super().formatException(exc_info)
 
 
-# Same style as custom_logger (timestamp, levelname, file:line, message) + color + minimal tracebacks
 UVICORN_LOG_FORMAT = "%(asctime)s %(levelname)s %(filename)s:%(lineno)d %(message)s"
 UVICORN_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
 class ColoredDetailedFormatter(MinimalTracebackFormatter):
-    """Timestamp + level + file:line + message (like custom_logger), with color and minimal tracebacks."""
-
     def __init__(self, fmt=UVICORN_LOG_FORMAT, datefmt=UVICORN_DATE_FORMAT, **kwargs):
         super().__init__(fmt=fmt, datefmt=datefmt, **kwargs)
 
 
 def setup_minimal_errors():
-    """
-    Configure logging: uvicorn/root use timestamp + level + file:line + message (with color and minimal tracebacks).
-    Stop the parent "uvicorn" logger from propagating to root so each log line is not printed twice.
-    (Do not set propagate=False on uvicorn.error/uvicorn.access or they stop reaching uvicorn's handler.)
-    """
     formatter = ColoredDetailedFormatter()
     for name in ("", "uvicorn", "uvicorn.error", "uvicorn.access"):
         log = logging.getLogger(name) or logging.root
         for h in log.handlers:
             h.setFormatter(formatter)
-    # Only disable propagation on the parent so uvicorn.error/uvicorn.access still bubble to uvicorn's handler
+    # Without this every uvicorn line got printed twice. Only do it on the parent
+    # logger: setting it on uvicorn.error / uvicorn.access makes their logs disappear.
     logging.getLogger("uvicorn").propagate = False
 
 
 def register_unhandled_exception_handler(app):
-    """Register FastAPI global exception handler: HTTPException -> same status; other Exception -> minimal log + 500."""
     from fastapi.responses import JSONResponse
     from fastapi import HTTPException
 
@@ -154,7 +137,6 @@ def register_unhandled_exception_handler(app):
                 content=exc.detail if isinstance(exc.detail, dict) else {"detail": exc.detail},
             )
         short = format_exception_short(exc)
-        # Log at ERROR so formatter uses red when _should_use_color() is True
         _uvicorn_err = logging.getLogger("uvicorn.error")
         _uvicorn_err.error(short)
         return JSONResponse(

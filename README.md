@@ -153,7 +153,7 @@ docker compose up -d mysql qdrant
 DB_HOST=localhost
 DB_PORT=3306
 DB_USER=root
-DB_PASS=Password_2547422
+DB_PASS=change-me
 DB_NAME=rag
 QDRANT_URL=http://localhost:6333
 JWT_SECRET_KEY=your-super-secret-jwt-key

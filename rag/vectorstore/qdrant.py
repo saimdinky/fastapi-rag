@@ -26,13 +26,9 @@ DENSE_VECTOR_NAME = "dense"
 SPARSE_VECTOR_NAME = "bm25"
 
 
+# Each point stores two named vectors (dense + bm25) so hybrid search can
+# query both in one call.
 class QdrantVectorStore(BaseVectorStore):
-    """Qdrant-backed vector store with hybrid (dense + sparse) support.
-
-    Collections are created with **named** vectors so that both a dense
-    embedding and a BM25 sparse representation live on the same point.
-    """
-
     def __init__(
         self,
         url: str = "http://localhost:6333",
@@ -44,10 +40,6 @@ class QdrantVectorStore(BaseVectorStore):
         self._collection = collection_name
         self._dimension = vector_dimension
         self._ensure_collection()
-
-    # ------------------------------------------------------------------
-    # Collection management
-    # ------------------------------------------------------------------
 
     def _ensure_collection(self):
         try:
@@ -90,10 +82,6 @@ class QdrantVectorStore(BaseVectorStore):
             self._dimension,
         )
 
-    # ------------------------------------------------------------------
-    # Write
-    # ------------------------------------------------------------------
-
     def add(
         self,
         vectors: list[list[float]],
@@ -128,10 +116,6 @@ class QdrantVectorStore(BaseVectorStore):
             logger.exception("Qdrant add failed n=%d: %s", len(vectors), e)
             raise
 
-    # ------------------------------------------------------------------
-    # Dense-only search (backward-compatible)
-    # ------------------------------------------------------------------
-
     def search(
         self,
         query_vector: list[float],
@@ -153,10 +137,6 @@ class QdrantVectorStore(BaseVectorStore):
         except Exception as e:
             logger.exception("Qdrant search failed: %s", e)
             raise
-
-    # ------------------------------------------------------------------
-    # Hybrid search (dense + BM25 sparse → RRF)
-    # ------------------------------------------------------------------
 
     def hybrid_search(
         self,
@@ -202,10 +182,6 @@ class QdrantVectorStore(BaseVectorStore):
             logger.exception("Qdrant hybrid_search failed: %s", e)
             raise
 
-    # ------------------------------------------------------------------
-    # Delete
-    # ------------------------------------------------------------------
-
     def delete_by_document_id(self, document_id: int) -> int:
         try:
             self._client.delete(
@@ -226,10 +202,6 @@ class QdrantVectorStore(BaseVectorStore):
         except Exception as e:
             logger.exception("Qdrant delete_by_document_id doc_id=%d failed: %s", document_id, e)
             raise
-
-    # ------------------------------------------------------------------
-    # Helpers
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _hits_to_dicts(hits) -> list[dict]:

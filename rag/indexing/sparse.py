@@ -1,12 +1,5 @@
-"""
-BM25-like sparse encoder for hybrid search.
-
-Tokenizes text, computes term-frequency weights, and maps tokens to integer
-indices via a deterministic hash.  Qdrant stores these as sparse vectors and
-(optionally) applies IDF at search time when the sparse vector config uses
-``Modifier.IDF``.
-"""
-
+# Keyword (BM25-style) vectors for the sparse half of hybrid search. Words are
+# hashed into fixed buckets so there's no vocabulary to build or store.
 import hashlib
 import math
 import re
@@ -16,7 +9,7 @@ from custom_logger import get_logger_no_request
 
 logger = get_logger_no_request(__name__)
 
-VOCAB_SIZE = 2**16  # 65 536 hash buckets — trades rare collisions for compactness
+VOCAB_SIZE = 2**16
 
 _STOP_WORDS = frozenset({
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
@@ -39,7 +32,7 @@ _TOKEN_RE = re.compile(r"\w+")
 
 
 def _hash_token(token: str) -> int:
-    """Deterministic hash → integer index in [0, VOCAB_SIZE)."""
+    # md5 not hash(): python's hash() changes every run, which would break stored vectors
     return int(hashlib.md5(token.encode("utf-8")).hexdigest(), 16) % VOCAB_SIZE
 
 
@@ -49,17 +42,14 @@ def tokenize(text: str) -> list[str]:
 
 
 def build_sparse_vector(text: str) -> tuple[list[int], list[float]]:
-    """Return ``(indices, values)`` suitable for a Qdrant ``SparseVector``.
-
-    Values are *log(1 + tf)* so high-frequency terms don't dominate.
-    Hash collisions are accumulated (summed) which is safe for dot-product scoring.
-    """
     tokens = tokenize(text)
     if not tokens:
         return [], []
 
     tf = Counter(tokens)
     sparse: dict[int, float] = {}
+    # log1p so a word repeated 50 times doesn't drown out everything else.
+    # if two words land in the same bucket their weights just add up.
     for token, count in tf.items():
         idx = _hash_token(token)
         sparse[idx] = sparse.get(idx, 0.0) + math.log1p(count)

@@ -1,10 +1,5 @@
-"""
-LLM-based query expansion.
-
-Generates N alternative phrasings of the user's query to improve recall
-by covering vocabulary gaps between user language and indexed content.
-"""
-
+# Asks the LLM to reword the question a few ways, so we also find chunks
+# that say the same thing in different words.
 from custom_logger import get_logger_no_request
 from rag.llm.base import BaseLLM
 
@@ -24,7 +19,6 @@ _EXPANSION_SYSTEM = (
 
 
 def expand_query(query: str, llm: BaseLLM, n: int = 3) -> list[str]:
-    """Return up to *n* alternative phrasings of *query*."""
     try:
         logger.info("expand_query n=%d for: %s", n, query[:80])
         system = _EXPANSION_SYSTEM.format(n=n)

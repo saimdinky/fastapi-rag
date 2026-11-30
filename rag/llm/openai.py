@@ -9,8 +9,6 @@ logger = get_logger_no_request(__name__)
 
 
 class OpenAILLM(BaseLLM):
-    """Chat completion via OpenAI API. Requires OPENAI_API_KEY."""
-
     def __init__(self, model_name: str = "gpt-4o-mini"):
         api_key = os.getenv("OPENAI_API_KEY")
         if not api_key:

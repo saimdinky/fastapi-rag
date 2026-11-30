@@ -7,8 +7,6 @@ logger = get_logger_no_request(__name__)
 
 
 class HuggingFaceEmbedder(BaseEmbedder):
-    """Embedding via any sentence-transformers model (runs locally, no API key)."""
-
     def __init__(self, model_name: str = "BAAI/bge-m3"):
         self._model = SentenceTransformer(model_name)
         self._dimension: int = self._model.get_sentence_embedding_dimension()

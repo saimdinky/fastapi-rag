@@ -3,7 +3,7 @@ services:
     image: mysql:8.0
     container_name: mysql
     environment:
-      MYSQL_ROOT_PASSWORD: Password_2547422
+      MYSQL_ROOT_PASSWORD: ${DB_PASS:?Set DB_PASS in .env}
       MYSQL_DATABASE: rag
     ports:
       - "3306:3306"
@@ -45,7 +45,7 @@ services:
       DB_HOST: mysql
       DB_PORT: "3306"
       DB_USER: root
-      DB_PASS: Password_2547422
+      DB_PASS: ${DB_PASS:?Set DB_PASS in .env}
       DB_NAME: rag
       QDRANT_URL: http://qdrant:6333
     env_file:

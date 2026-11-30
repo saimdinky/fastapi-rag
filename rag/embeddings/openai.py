@@ -15,8 +15,6 @@ KNOWN_DIMENSIONS = {
 
 
 class OpenAIEmbedder(BaseEmbedder):
-    """Embedding via OpenAI API. Requires OPENAI_API_KEY."""
-
     def __init__(self, model_name: str = "text-embedding-3-small"):
         api_key = os.getenv("OPENAI_API_KEY")
         if not api_key:

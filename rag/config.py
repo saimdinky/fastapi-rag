@@ -1,19 +1,3 @@
-"""
-Central RAG configuration.
-
-Factory functions that read env vars and return the configured provider
-for embeddings, LLM, vector store, and reranker.  Each is a singleton (cached).
-
-Env vars
---------
-EMBEDDING_PROVIDER   : huggingface | gemini | openai        (default: huggingface)
-EMBEDDING_MODEL      : model name override                   (default: sentence-transformers/all-MiniLM-L6-v2; set BAAI/bge-m3 for multilingual)
-LLM_PROVIDER         : huggingface | gemini | openai | anthropic  (default: huggingface)
-LLM_MODEL            : model name override                   (default per provider)
-VECTOR_STORE_PROVIDER: qdrant                                (default: qdrant)
-RERANKER_MODEL       : cross-encoder model name              (default: cross-encoder/ms-marco-MiniLM-L-6-v2)
-"""
-
 import os
 from functools import lru_cache
 
@@ -114,25 +98,17 @@ def get_reranker() -> BaseReranker:
     return CrossEncoderReranker(model_name=model)
 
 
-# ---------------------------------------------------------------------------
-# FastAPI dependencies (yield singletons for DI in routes; overridable in tests)
-# ---------------------------------------------------------------------------
-
 def get_embedder_dep():
-    """FastAPI Depends: yields the configured embedder singleton."""
     yield get_embedder()
 
 
 def get_llm_dep():
-    """FastAPI Depends: yields the configured LLM singleton."""
     yield get_llm()
 
 
 def get_vector_store_dep():
-    """FastAPI Depends: yields the configured vector store singleton."""
     yield get_vector_store()
 
 
 def get_reranker_dep():
-    """FastAPI Depends: yields the configured reranker singleton."""
     yield get_reranker()

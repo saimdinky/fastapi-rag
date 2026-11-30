@@ -25,7 +25,6 @@ def ingest_document(
     embedder: BaseEmbedder | None = None,
     store: BaseVectorStore | None = None,
 ) -> Document:
-    """Ingest raw text: save to Postgres, chunk, embed, store in vector DB."""
     logger.info("ingest_document start title=%s", (title or "Untitled")[:50])
     doc_record = None
     try:
@@ -69,7 +68,6 @@ async def ingest_file(
     embedder: BaseEmbedder | None = None,
     store: BaseVectorStore | None = None,
 ) -> Document:
-    """Ingest an uploaded file: extract text, save to Postgres, chunk, embed, store."""
     logger.info("ingest_file start filename=%s", file.filename)
     doc_record = None
     try:
@@ -113,7 +111,6 @@ def _index_document(
     embedder: BaseEmbedder | None = None,
     store: BaseVectorStore | None = None,
 ):
-    """Shared pipeline: attach metadata -> split -> embed -> store in vector DB."""
     metadata = {"document_id": doc_record.id, "source": doc_record.source or "api"}
     if doc_record.category:
         metadata["category"] = doc_record.category

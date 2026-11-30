@@ -7,15 +7,9 @@ from rag.llm.base import BaseLLM
 logger = get_logger_no_request(__name__)
 
 
+# The default 9B model needs a proper GPU. On a laptop set
+# LLM_MODEL=THUDM/glm-edge-1.5b-chat instead.
 class HuggingFaceLLM(BaseLLM):
-    """Local LLM via HuggingFace ``transformers``.
-
-    Default model: ``THUDM/glm-4-9b-chat`` (9 B params, single-GPU).
-    Set ``LLM_MODEL`` env var to any causal-LM on the Hub, e.g.
-    ``THUDM/glm-edge-1.5b-chat`` for lighter testing or ``zai-org/GLM-5``
-    if you have multi-GPU capacity.
-    """
-
     def __init__(self, model_name: str = "THUDM/glm-4-9b-chat", **kwargs):
         logger.info("Loading HuggingFace LLM: %s (this may take a while)", model_name)
         self._model_name = model_name
@@ -34,8 +28,6 @@ class HuggingFaceLLM(BaseLLM):
             device_map=device_map,
         )
         logger.info("HuggingFace LLM ready: %s", model_name)
-
-    # ------------------------------------------------------------------
 
     def generate(self, system_prompt: str, user_prompt: str) -> str:
         try:
@@ -62,8 +54,6 @@ class HuggingFaceLLM(BaseLLM):
         except Exception as e:
             logger.exception("HuggingFace LLM generate failed: %s", e)
             raise
-
-    # ------------------------------------------------------------------
 
     def _build_prompt(self, system_prompt: str, user_prompt: str) -> str:
         messages = [

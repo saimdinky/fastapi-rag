@@ -8,8 +8,8 @@ from schemas.user_schema import UserCreate
 from sqlalchemy.orm import joinedload
 
 router = APIRouter(
-    prefix="/users",  # Prefix for all user-related routes
-    tags=["users"],   # Tag for grouping these routes in the docs
+    prefix="/users",
+    tags=["users"],
 )
 
 

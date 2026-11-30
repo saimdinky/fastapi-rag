@@ -16,7 +16,7 @@ OPEN_END_POINTS = _open_end_points()
 
 
 def normalized_path(path: str) -> str:
-    """Path without trailing slash (or '/' if path was '/'). For matching OPEN_END_POINTS."""
+    # so "/docs" and "/docs/" match the same open endpoint
     return path.rstrip("/") or "/"
 
 
@@ -51,28 +51,22 @@ DB_PORT = int(os.getenv("DB_PORT", 3306))
 DB = os.getenv("DB_NAME", "rag")
 ECHO_DB_LOGS = os.getenv("ECHO_DB_LOGS", "false")
 
-# ---------------------------------------------------------------------------
-# RAG provider configuration
-# ---------------------------------------------------------------------------
-
-# Embedding: huggingface (default, local) | gemini | openai
+# huggingface (runs locally), gemini or openai
 EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "huggingface")
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 
-# LLM: huggingface (default, local) | gemini | openai | anthropic
+# huggingface (runs locally), gemini, openai or anthropic
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "huggingface")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
 
-# Vector store: qdrant (default)
 VECTOR_STORE_PROVIDER = os.getenv("VECTOR_STORE_PROVIDER", "qdrant")
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY", "")
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "rag_documents")
 
-# Reranker
 RERANKER_MODEL = os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
 
-# API keys for optional providers
+# only needed for the provider you actually use
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")

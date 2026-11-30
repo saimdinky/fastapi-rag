@@ -9,8 +9,6 @@ logger = get_logger_no_request(__name__)
 
 
 class AnthropicLLM(BaseLLM):
-    """Chat completion via Anthropic API. Requires ANTHROPIC_API_KEY."""
-
     def __init__(self, model_name: str = "claude-sonnet-4-20250514"):
         api_key = os.getenv("ANTHROPIC_API_KEY")
         if not api_key:

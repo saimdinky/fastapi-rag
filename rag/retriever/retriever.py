@@ -1,14 +1,3 @@
-"""
-RAG retriever — the glue between vector search and LLM generation.
-
-Pipeline stages (each optional):
-  1. Query Expansion   → generate alternative phrasings via LLM
-  2. Hybrid Search     → dense + BM25 sparse with RRF fusion  (per query)
-  3. Deduplication     → merge results across expanded queries
-  4. Reranking         → cross-encoder rescoring
-  5. LLM Generation    → answer from final context
-"""
-
 from typing import Any
 
 from custom_logger import get_logger_no_request
@@ -30,10 +19,6 @@ RAG_SYSTEM_PROMPT = (
 )
 
 
-# ------------------------------------------------------------------
-# Low-level: single-query retrieval
-# ------------------------------------------------------------------
-
 def retrieve(
     query: str,
     k: int = 5,
@@ -45,7 +30,6 @@ def retrieve(
     use_hybrid: bool = True,
     prefetch_limit: int = 50,
 ) -> list[dict]:
-    """Embed *query* and run either hybrid or dense-only search."""
     try:
         logger.info("retrieve start query=%s k=%d hybrid=%s", query[:80], k, use_hybrid)
         _embedder = embedder or get_embedder()
@@ -80,10 +64,6 @@ def retrieve(
         raise
 
 
-# ------------------------------------------------------------------
-# Mid-level: expansion + retrieval + dedup
-# ------------------------------------------------------------------
-
 def retrieve_with_expansion(
     query: str,
     k: int = 5,
@@ -91,7 +71,6 @@ def retrieve_with_expansion(
     llm: BaseLLM | None = None,
     **search_kwargs,
 ) -> list[dict]:
-    """Run *query* + LLM-expanded variants through ``retrieve``, then dedup."""
     try:
         _llm = llm or get_llm()
         expansions = expand_query(query, _llm, n=n_expansions)
@@ -115,24 +94,15 @@ def retrieve_with_expansion(
         raise
 
 
-# ------------------------------------------------------------------
-# Mid-level: reranking
-# ------------------------------------------------------------------
-
 def rerank_results(
     query: str,
     chunks: list[dict],
     top_k: int = 5,
     reranker: BaseReranker | None = None,
 ) -> list[dict]:
-    """Score *chunks* against *query* with a cross-encoder and return top-k."""
     _reranker = reranker or get_reranker()
     return _reranker.rerank(query, chunks, top_k)
 
-
-# ------------------------------------------------------------------
-# Full RAG pipeline
-# ------------------------------------------------------------------
 
 def query_with_llm(
     query: str,
@@ -150,7 +120,6 @@ def query_with_llm(
     n_expansions: int = 3,
     prefetch_limit: int = 50,
 ) -> dict[str, Any]:
-    """Full RAG pipeline: [expand →] hybrid retrieve [→ rerank] → LLM answer."""
     try:
         logger.info(
             "query_with_llm start query=%s k=%d hybrid=%s rerank=%s expand=%s",

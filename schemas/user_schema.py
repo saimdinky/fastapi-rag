@@ -23,7 +23,6 @@ class UserLoginResponse(BaseModel):
         from_attributes = True
 
     def __init__(self, id: int, name: EmailStr, email: EmailStr, token: str, expire_in: int, role: List[Role]):
-        # Manually initialize the attributes
         super().__init__(id=id, name=name, email=email,
                          token=token, expire_in=expire_in, role=role)
 

@@ -13,13 +13,12 @@ _root_configured = False
 
 
 def _ensure_root_handler():
-    """Apply app log format to root logger once, so all loggers inherit it."""
     global _root_configured
     if _root_configured:
         return
     root = logging.getLogger()
     root.setLevel(logging.INFO)
-    # Silence noisy third-party DEBUG logs (e.g. passlib) before/during startup
+    # passlib spams debug logs on startup
     logging.getLogger("passlib").setLevel(logging.WARNING)
     if not root.handlers:
         ch = logging.StreamHandler()
@@ -30,10 +29,6 @@ def _ensure_root_handler():
 
 
 def get_logger_no_request(name: str = None):
-    """
-    Same format as get_logger but for use outside request context (RAG, services, main).
-    Pass __name__ so log lines show the correct module/file.
-    """
     if name is None:
         name = "app"
     _ensure_root_handler()
@@ -47,7 +42,6 @@ def get_logger_no_request(name: str = None):
 
 
 def get_logger(currentUser=Depends(get_current_user)):
-    """Request-scoped logger with currentUser, ip, requestId in log format."""
     _ensure_root_handler()
     logger = logging.getLogger(__name__)
     ip = getattr(currentUser, 'ip', "NO_IP")

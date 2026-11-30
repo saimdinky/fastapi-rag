@@ -10,8 +10,6 @@ logger = get_logger_no_request(__name__)
 
 
 class GeminiLLM(BaseLLM):
-    """Chat completion via Google Gemini API. Requires GEMINI_API_KEY."""
-
     def __init__(self, model_name: str = "gemini-2.0-flash"):
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:

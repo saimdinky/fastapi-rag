@@ -36,11 +36,11 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         get_logger_no_request("uvicorn.error").error(format_exception_short(e))
         os._exit(1)
-    # Pre-warm embedder and vector store so first request doesn't block on model download
+    # load the models on startup, otherwise the first request hangs while they download
     try:
         from rag.config import get_vector_store
         logger.info("Pre-warming embedder and vector store (downloading models if needed)...")
-        await asyncio.to_thread(get_vector_store)  # also loads embedder for dimension
+        await asyncio.to_thread(get_vector_store)
         logger.info("Embedder and vector store ready.")
     except Exception as e:
         logger.warning("Pre-warm failed (first request will load models): %s", format_exception_short(e))

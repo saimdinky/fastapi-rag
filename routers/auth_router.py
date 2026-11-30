@@ -9,20 +9,9 @@ from schemas.user_schema import UserCreateWithRole, UserLogin
 
 
 router = APIRouter(
-    prefix="/auth",  # Prefix for all user-related routes
-    tags=["auth"],   # Tag for grouping these routes in the docs
+    prefix="/auth",
+    tags=["auth"],
 )
-
-
-# @router.post("/verify/token")
-# def getToken(user: UserLogin, logger: Logger = Depends(get_logger), currentUser=Depends(get_current_user)):
-#     logger.info('verifying token')
-#     return currentUser
-
-
-# @router.post("/verify/token2")
-# def getToken2(user: UserLogin, currentUser=Depends(get_current_user)):
-#     return currentUser
 
 
 @router.post("/token")
